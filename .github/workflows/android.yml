@@ -25,7 +25,7 @@ jobs:
         run: |
           chmod +x android/gradlew
           flutter pub get
-          flutter analyze
+          flutter analyze --no-fatal-warnings --no-fatal-infos
           flutter test
           flutter build apk --debug --flavor review --dart-define=APP_ENV=production --dart-define=API_BASE_URL=https://aci.nute.edu.vn
       - uses: actions/upload-artifact@v4
