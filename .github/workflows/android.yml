@@ -1,0 +1,35 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: unzip -q ACI-OS-Mobile-CI.zip 'version-1.0.0/*'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+      - name: Build APK
+        working-directory: version-1.0.0/apps/mobile
+        run: |
+          chmod +x android/gradlew
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build apk --debug --flavor review --dart-define=APP_ENV=production --dart-define=API_BASE_URL=https://aci.nute.edu.vn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ACI-OS-Mobile-1.0.0-review-debug
+          path: version-1.0.0/apps/mobile/build/app/outputs/flutter-apk/app-review-debug.apk
+          if-no-files-found: error
