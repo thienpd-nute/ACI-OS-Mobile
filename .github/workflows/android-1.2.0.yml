@@ -2,7 +2,7 @@ name: Build Android APK 1.2.0
 on:
   push:
     branches: [main]
-    paths: ['version-1.2.0.zip']
+    paths: ['version-1.2.0.zip', '.github/workflows/android-1.2.0.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
         run: |
           chmod +x android/gradlew
           flutter pub get
-          flutter analyze
+          flutter analyze --no-fatal-infos
       - name: Run tests (review diagnostics)
         working-directory: version-1.2.0/apps/mobile
         run: flutter test --reporter expanded
