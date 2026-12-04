@@ -1,0 +1,61 @@
+name: Build Android APK 1.3.0
+on:
+  push:
+    branches: [main]
+    paths: ['version-1.3.0.zip', '.github/workflows/android-1.3.0.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: unzip -q version-1.3.0.zip 'version-1.3.0/*'
+      - name: Fix explicit Cupertino transition import
+        working-directory: version-1.3.0/apps/mobile
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("lib/app/theme.dart")
+          s = p.read_text()
+          line = "import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;\n"
+          if line not in s:
+              p.write_text(line + s)
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+      - name: Build APK
+        working-directory: version-1.3.0/apps/mobile
+        run: |
+          chmod +x android/gradlew
+          flutter pub get
+          flutter analyze --no-fatal-infos
+      - name: Run tests (review diagnostics)
+        working-directory: version-1.3.0/apps/mobile
+        run: flutter test --reporter expanded
+      - name: Compile review APK
+        working-directory: version-1.3.0/apps/mobile
+        run: |
+          flutter build apk --profile --flavor review --dart-define=APP_ENV=production --dart-define=API_BASE_URL=https://aci.nute.edu.vn
+      - name: Verify APK signature and checksum
+        working-directory: version-1.3.0/apps/mobile/build/app/outputs/flutter-apk
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose app-review-profile.apk
+          sha256sum app-review-profile.apk > app-review-profile.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ACI-OS-Mobile-1.3.0-review-profile
+          path: |
+            version-1.3.0/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk
+            version-1.3.0/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk.sha256
+          if-no-files-found: error
