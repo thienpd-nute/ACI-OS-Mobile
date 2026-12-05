@@ -1,0 +1,62 @@
+name: Build iOS 1.5.0
+on:
+  push:
+    branches: [main]
+    paths: ['version-1.5.0.zip', '.github/workflows/ios-1.5.0.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: unzip -q version-1.5.0.zip 'version-1.5.0/*'
+      - name: Fix explicit Cupertino transition import
+        working-directory: version-1.5.0/apps/mobile
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("lib/app/theme.dart")
+          s = p.read_text()
+          line = "import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;\n"
+          if line not in s:
+              p.write_text(line + s)
+          PY
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+      - name: Validate iOS project and run tests
+        working-directory: version-1.5.0/apps/mobile
+        run: |
+          xcodebuild -version
+          test -d ios/Runner.xcodeproj
+          flutter --version
+          echo "iOS project settings:"
+          grep -E 'PRODUCT_BUNDLE_IDENTIFIER|TARGETED_DEVICE_FAMILY|IPHONEOS_DEPLOYMENT_TARGET' ios/Runner.xcodeproj/project.pbxproj | sort -u
+          find ios -name PrivacyInfo.xcprivacy -print
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test --reporter expanded
+      - name: Compile unsigned iOS device app
+        working-directory: version-1.5.0/apps/mobile
+        run: |
+          flutter build ios --release --no-codesign --dart-define=APP_ENV=production --dart-define=API_BASE_URL=https://aci.nute.edu.vn
+          APP=build/ios/iphoneos/Runner.app
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$APP/Info.plist"
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry ACI-OS-Mobile-1.5.0-unsigned.ipa Payload
+          shasum -a 256 ACI-OS-Mobile-1.5.0-unsigned.ipa > ACI-OS-Mobile-1.5.0-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ACI-OS-Mobile-1.5.0-iOS-unsigned
+          path: |
+            version-1.5.0/apps/mobile/ACI-OS-Mobile-1.5.0-unsigned.ipa
+            version-1.5.0/apps/mobile/ACI-OS-Mobile-1.5.0-unsigned.ipa.sha256
+          if-no-files-found: error
