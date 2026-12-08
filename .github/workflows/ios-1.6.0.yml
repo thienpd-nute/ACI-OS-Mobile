@@ -37,6 +37,8 @@ jobs:
           echo "iOS project settings:"
           grep -E 'PRODUCT_BUNDLE_IDENTIFIER|TARGETED_DEVICE_FAMILY|IPHONEOS_DEPLOYMENT_TARGET' ios/Runner.xcodeproj/project.pbxproj | sort -u
           find ios -name PrivacyInfo.xcprivacy -print
+          flutter clean
+          rm -rf build .dart_tool
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test --reporter expanded
