@@ -36,6 +36,8 @@ jobs:
         working-directory: version-1.6.0/apps/mobile
         run: |
           chmod +x android/gradlew
+          flutter clean
+          rm -rf build .dart_tool
           flutter pub get
           flutter analyze --no-fatal-infos
       - name: Run tests (review diagnostics)
