@@ -43,6 +43,28 @@ jobs:
       - name: Run tests (review diagnostics)
         working-directory: version-1.6.0/apps/mobile
         run: flutter test --reporter expanded
+      - name: Configure fixed review signing key
+        working-directory: version-1.6.0/apps/mobile
+        env:
+          KEYSTORE_B64: ${{ secrets.ACI_REVIEW_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ACI_REVIEW_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ACI_REVIEW_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ACI_REVIEW_KEY_PASSWORD }}
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import os, base64
+          from pathlib import Path
+          names = ["KEYSTORE_B64", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"]
+          if any(not os.environ.get(n) for n in names):
+              raise SystemExit("Missing required ACI_REVIEW signing secrets")
+          key = Path(os.environ["RUNNER_TEMP"]) / "aci-review.jks"
+          key.write_bytes(base64.b64decode(os.environ["KEYSTORE_B64"], validate=True))
+          def escape(s):
+              return ''.join('\\u%04x' % (ord(c)) if ord(c) <= 65535 else ''.join('\\u%04x' % int.from_bytes(c.encode('utf-16-be')[i:i+2], 'big') for i in (0,2)) for c in s)
+          props = {"storeFile": str(key), "storePassword": os.environ["STORE_PASSWORD"], "keyAlias": os.environ["KEY_ALIAS"], "keyPassword": os.environ["KEY_PASSWORD"]}
+          Path("android/review-key.properties").write_text(''.join(k + '=' + escape(v) + '\n' for k,v in props.items()), encoding="ascii")
+          PY
       - name: Compile review APK
         working-directory: version-1.6.0/apps/mobile
         run: |
@@ -52,7 +74,7 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose app-review-profile.apk
+          "$APKSIGNER" verify --verbose --print-certs app-review-profile.apk
           sha256sum app-review-profile.apk > app-review-profile.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
@@ -61,3 +83,7 @@ jobs:
             version-1.6.0/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk
             version-1.6.0/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk.sha256
           if-no-files-found: error
+      - name: Remove temporary signing files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/aci-review.jks" version-1.6.0/apps/mobile/android/review-key.properties
