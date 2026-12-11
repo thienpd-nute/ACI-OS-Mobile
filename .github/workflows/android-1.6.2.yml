@@ -1,0 +1,92 @@
+name: Build Android APK 1.6.2
+on:
+  push:
+    branches: [main]
+    paths: ['version-1.6.2.zip', '.github/workflows/android-1.6.2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: unzip -q version-1.6.2.zip 'version-1.6.2/*'
+      - name: Fix explicit Cupertino transition import
+        working-directory: version-1.6.2/apps/mobile
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("lib/app/theme.dart")
+          s = p.read_text()
+          line = "import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;\n"
+          if line not in s:
+              p.write_text(line + s)
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+      - name: Build APK
+        working-directory: version-1.6.2/apps/mobile
+        run: |
+          chmod +x android/gradlew
+          flutter clean
+          rm -rf build .dart_tool
+          flutter pub get
+          flutter analyze --no-fatal-infos
+      - name: Run tests (review diagnostics)
+        working-directory: version-1.6.2/apps/mobile
+        run: flutter test --reporter expanded
+      - name: Configure fixed review signing key
+        working-directory: version-1.6.2/apps/mobile
+        env:
+          KEYSTORE_B64: ${{ secrets.ACI_REVIEW_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ACI_REVIEW_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ACI_REVIEW_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ACI_REVIEW_KEY_PASSWORD }}
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import os, base64
+          from pathlib import Path
+          names = ["KEYSTORE_B64", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"]
+          if any(not os.environ.get(n) for n in names):
+              raise SystemExit("Missing required ACI_REVIEW signing secrets")
+          key = Path(os.environ["RUNNER_TEMP"]) / "aci-review.jks"
+          key.write_bytes(base64.b64decode(os.environ["KEYSTORE_B64"], validate=True))
+          def escape(s):
+              return ''.join('\\u%04x' % (ord(c)) if ord(c) <= 65535 else ''.join('\\u%04x' % int.from_bytes(c.encode('utf-16-be')[i:i+2], 'big') for i in (0,2)) for c in s)
+          props = {"storeFile": str(key), "storePassword": os.environ["STORE_PASSWORD"], "keyAlias": os.environ["KEY_ALIAS"], "keyPassword": os.environ["KEY_PASSWORD"]}
+          Path("android/review-key.properties").write_text(''.join(k + '=' + escape(v) + '\n' for k,v in props.items()), encoding="ascii")
+          PY
+      - name: Compile review APK
+        working-directory: version-1.6.2/apps/mobile
+        run: |
+          flutter build apk --profile --flavor review --dart-define=APP_ENV=production --dart-define=API_BASE_URL=https://aci.nute.edu.vn
+      - name: Verify APK signature and checksum
+        working-directory: version-1.6.2/apps/mobile/build/app/outputs/flutter-apk
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs app-review-profile.apk > "$RUNNER_TEMP/aci-apk-signature.txt"
+          cat "$RUNNER_TEMP/aci-apk-signature.txt"
+          ACTUAL=$(sed -nE 's/^(Signer #1|V[0-9.]+ Signer): certificate SHA-256 digest: ([0-9a-fA-F:]+)[[:space:]]*$/\2/p' "$RUNNER_TEMP/aci-apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':' | sort -u)
+          test "$ACTUAL" = "72fe9f48ec05e4bcf8ae84b2e6dcd8f9eba76d8f12c2ee1236ff3ca3721cc5bc" || { echo "Unexpected APK signing certificate"; exit 1; }
+          sha256sum app-review-profile.apk > app-review-profile.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ACI-OS-Mobile-1.6.2-review-profile
+          path: |
+            version-1.6.2/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk
+            version-1.6.2/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk.sha256
+          if-no-files-found: error
+      - name: Remove temporary signing files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/aci-review.jks" version-1.6.2/apps/mobile/android/review-key.properties
