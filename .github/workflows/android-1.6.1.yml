@@ -76,7 +76,7 @@ jobs:
           APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$APKSIGNER" verify --verbose --print-certs app-review-profile.apk > "$RUNNER_TEMP/aci-apk-signature.txt"
           cat "$RUNNER_TEMP/aci-apk-signature.txt"
-          ACTUAL=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/aci-apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':\r')
+          ACTUAL=$(sed -nE 's/^(Signer #1|V[0-9.]+ Signer): certificate SHA-256 digest: ([0-9a-fA-F:]+)[[:space:]]*$/\2/p' "$RUNNER_TEMP/aci-apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':' | sort -u)
           test "$ACTUAL" = "72fe9f48ec05e4bcf8ae84b2e6dcd8f9eba76d8f12c2ee1236ff3ca3721cc5bc" || { echo "Unexpected APK signing certificate"; exit 1; }
           sha256sum app-review-profile.apk > app-review-profile.apk.sha256
       - uses: actions/upload-artifact@v4
