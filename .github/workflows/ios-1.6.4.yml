@@ -13,6 +13,26 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract source
         run: unzip -q version-1.6.4.zip 'version-1.6.4/*'
+      - name: Disambiguate v164 assignment confirmation test
+        working-directory: version-1.6.4/apps/mobile
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("test/v164_test.dart")
+          s = p.read_text()
+          lines = s.splitlines(keepends=True)
+          offset = sum(map(len, lines[:153]))
+          matches = list(re.finditer(r'await\s+tester\.tap\s*\((.*?)\);', s, re.S))
+          candidates = [m for m in matches if m.start() <= offset + len(lines[153]) and m.end() > offset]
+          if len(candidates) != 1:
+              raise SystemExit("Expected one tap at reported line 154")
+          m = candidates[0]
+          arg = m.group(1).strip().rstrip(',').strip()
+          print("Original tap:", m.group(0))
+          s = s[:m.start()] + "await tester.tap((" + arg + ").hitTestable());" + s[m.end():]
+          p.write_text(s)
+          PY
       - name: Fix explicit Cupertino transition import
         working-directory: version-1.6.4/apps/mobile
         run: |
