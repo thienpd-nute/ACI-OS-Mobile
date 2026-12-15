@@ -2,7 +2,7 @@ name: Build Android APK 1.6.5
 on:
   push:
     branches: [main]
-    paths: ['version-1.6.5.zip', '.github/workflows/android-1.6.5.yml']
+    paths: ['version-1.6.5 (2).zip', '.github/workflows/android-1.6.5.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Extract source
-        run: unzip -q version-1.6.5.zip 'version-1.6.5/*'
+        run: unzip -q 'version-1.6.5 (2).zip' 'version-1.6.5/*'
       - name: Fix explicit Cupertino transition import
         working-directory: version-1.6.5/apps/mobile
         run: |
