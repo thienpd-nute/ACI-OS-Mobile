@@ -2,7 +2,7 @@ name: Build Android APK 1.7.0
 on:
   push:
     branches: [main]
-    paths: ['version-1.7.0.zip', '.github/workflows/android-1.7.0.yml']
+    paths: ['version-1.7.0-a.zip', '.github/workflows/android-1.7.0.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,16 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Extract source
-        run: unzip -q 'version-1.7.0.zip' 'version-1.7.0/*'
-      - name: Inspect failing v1.7.0 tests and implementation
-        working-directory: version-1.7.0/apps/mobile
-        run: |
-          echo '===== v170_test.dart ====='
-          nl -ba test/v170_test.dart
-          echo '===== v170_widget_test.dart ====='
-          nl -ba test/v170_widget_test.dart
-          echo '===== relevant implementation matches ====='
-          grep -RniE 'Quá hạn|còn .*ngày|inDays|deadline|dueDate|remainingDays' lib | head -400 || true
+        run: unzip -q 'version-1.7.0-a.zip' 'version-1.7.0/*'
       - name: Fix explicit Cupertino transition import
         working-directory: version-1.7.0/apps/mobile
         run: |
@@ -77,20 +68,20 @@ jobs:
       - name: Compile review APK
         working-directory: version-1.7.0/apps/mobile
         run: |
-          flutter build apk --profile --flavor review --dart-define=APP_ENV=production --dart-define=API_BASE_URL=https://aci.nute.edu.vn
+          flutter build apk --release --flavor review --dart-define=APP_ENV=production --dart-define=API_BASE_URL=https://aci.nute.edu.vn
       - name: Verify APK signature and checksum
         working-directory: version-1.7.0/apps/mobile/build/app/outputs/flutter-apk
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose --print-certs app-review-profile.apk > "$RUNNER_TEMP/aci-apk-signature.txt"
+          "$APKSIGNER" verify --verbose --print-certs app-review-release.apk > "$RUNNER_TEMP/aci-apk-signature.txt"
           cat "$RUNNER_TEMP/aci-apk-signature.txt"
           ACTUAL=$(sed -nE 's/^(Signer #1|V[0-9.]+ Signer): certificate SHA-256 digest: ([0-9a-fA-F:]+)[[:space:]]*$/\2/p' "$RUNNER_TEMP/aci-apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':' | sort -u)
           test "$ACTUAL" = "72fe9f48ec05e4bcf8ae84b2e6dcd8f9eba76d8f12c2ee1236ff3ca3721cc5bc" || { echo "Unexpected APK signing certificate"; exit 1; }
-          sha256sum app-review-profile.apk > app-review-profile.apk.sha256
+          sha256sum app-review-profile.apk > app-review-release.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: ACI-OS-Mobile-1.7.0-review-profile
+          name: ACI-OS-Mobile-1.7.0-review-release
           path: |
             version-1.7.0/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk
             version-1.7.0/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk.sha256
