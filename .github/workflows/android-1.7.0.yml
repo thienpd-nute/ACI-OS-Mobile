@@ -78,13 +78,13 @@ jobs:
           cat "$RUNNER_TEMP/aci-apk-signature.txt"
           ACTUAL=$(sed -nE 's/^(Signer #1|V[0-9.]+ Signer): certificate SHA-256 digest: ([0-9a-fA-F:]+)[[:space:]]*$/\2/p' "$RUNNER_TEMP/aci-apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':' | sort -u)
           test "$ACTUAL" = "72fe9f48ec05e4bcf8ae84b2e6dcd8f9eba76d8f12c2ee1236ff3ca3721cc5bc" || { echo "Unexpected APK signing certificate"; exit 1; }
-          sha256sum app-review-profile.apk > app-review-release.apk.sha256
+          sha256sum app-review-release.apk > app-review-release.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: ACI-OS-Mobile-1.7.0-review-release
           path: |
-            version-1.7.0/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk
-            version-1.7.0/apps/mobile/build/app/outputs/flutter-apk/app-review-profile.apk.sha256
+            version-1.7.0/apps/mobile/build/app/outputs/flutter-apk/app-review-release.apk
+            version-1.7.0/apps/mobile/build/app/outputs/flutter-apk/app-review-release.apk.sha256
           if-no-files-found: error
       - name: Remove temporary signing files
         if: always()
